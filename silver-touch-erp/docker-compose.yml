@@ -1,0 +1,106 @@
+version: '3.8'
+
+services:
+  # MySQL Database
+  mysql:
+    image: mysql:8.0
+    container_name: silvertouch_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: silvertouch123
+      MYSQL_DATABASE: silvertouch_erp
+      MYSQL_USER: silvertouch
+      MYSQL_PASSWORD: silvertouch123
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d
+    command: --default-authentication-plugin=mysql_native_password
+    networks:
+      - silvertouch_network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: silvertouch_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --requirepass silvertouch123
+    networks:
+      - silvertouch_network
+
+  # Application (Development)
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dev
+    container_name: silvertouch_app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: silvertouch_erp
+      DB_USER: silvertouch
+      DB_PASSWORD: silvertouch123
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: silvertouch123
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - ./uploads:/app/uploads
+      - ./logs:/app/logs
+    depends_on:
+      - mysql
+      - redis
+    networks:
+      - silvertouch_network
+    command: npm run dev
+
+  # phpMyAdmin (Optional - for database management)
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: silvertouch_phpmyadmin
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+      PMA_USER: root
+      PMA_PASSWORD: silvertouch123
+    depends_on:
+      - mysql
+    networks:
+      - silvertouch_network
+
+  # Redis Commander (Optional - for Redis management)
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: silvertouch_redis_commander
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      REDIS_HOSTS: local:redis:6379:0:silvertouch123
+    depends_on:
+      - redis
+    networks:
+      - silvertouch_network
+
+volumes:
+  mysql_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  silvertouch_network:
+    driver: bridge
